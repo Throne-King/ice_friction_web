@@ -1,0 +1,426 @@
+{% extends "base.html" %}
+{% block title %}虚拟模拟 - 冰/钢摩擦实验平台{% endblock %}
+{% block nav_sim %}active{% endblock %}
+{% block content %}
+
+<div class="page-header">
+    <h1>🔬 虚拟模拟实验</h1>
+    <p>参数化模拟冰摩擦系数影响因素，生成 Stribeck 曲线与模拟传感器数据</p>
+</div>
+
+<div class="two-col">
+    <!-- Left Panel: Parameter Configuration -->
+    <div>
+        <div class="card">
+            <div class="card-title">⚙️ 工况环境参数</div>
+            <div class="form-group">
+                <label>冰面温度: <strong id="temp-val">-5</strong> °C</label>
+                <input type="range" id="temperature" min="-20" max="0" value="-5" step="1" oninput="updateSlider('temp-val', this.value); updatePreview();">
+                <div class="hint">范围: -20 ~ 0°C（低温摩擦系数高，近熔点摩擦系数低）</div>
+            </div>
+            <div class="form-group">
+                <label>法向载荷: <strong id="load-val">50</strong> N</label>
+                <input type="range" id="load" min="10" max="200" value="50" step="5" oninput="updateSlider('load-val', this.value); updatePreview();">
+                <div class="hint">范围: 10 ~ 200 N</div>
+            </div>
+            <div class="form-group">
+                <label>最小速度: <strong id="vmin-val">0.001</strong> m/s</label>
+                <input type="range" id="velocity_min" min="0.1" max="5" value="1" step="0.1" oninput="updateVMin(this.value); updatePreview();">
+            </div>
+            <div class="form-group">
+                <label>最大速度: <strong id="vmax-val">0.5</strong> m/s</label>
+                <input type="range" id="velocity_max" min="10" max="200" value="50" step="1" oninput="updateVMax(this.value); updatePreview();">
+            </div>
+            <div class="form-group">
+                <label>速度点数: <strong id="vpts-val">100</strong></label>
+                <input type="range" id="velocity_points" min="10" max="500" value="100" step="5" oninput="updateSlider('vpts-val', this.value); updatePreview();">
+            </div>
+
+            <div class="card-title" style="margin-top: 16px;">🧊 冰面表面状态</div>
+            <div class="form-group">
+                <label>表面气孔率: <strong id="poro-val">5</strong> %</label>
+                <input type="range" id="porosity" min="0" max="30" value="5" step="1" oninput="updateSlider('poro-val', this.value); updatePreview();">
+                <div class="hint">0~30%（气孔率越高，摩擦系数越大，数据波动越剧烈）</div>
+            </div>
+            <div class="form-group">
+                <label>表面粗糙度 Ra: <strong id="rough-val">1.0</strong> μm</label>
+                <input type="range" id="roughness" min="0.1" max="10" value="1" step="0.1" oninput="updateSlider('rough-val', this.value); updatePreview();">
+                <div class="hint">0.1~10 μm（粗糙度越高，边界润滑占比越大）</div>
+            </div>
+
+            <div class="card-title" style="margin-top: 16px;">📡 传感器模拟参数</div>
+            <div class="form-group">
+                <label>采样率: <strong id="sr-val">50</strong> Hz</label>
+                <input type="range" id="sample_rate" min="10" max="200" value="50" step="5" oninput="updateSlider('sr-val', this.value);">
+            </div>
+            <div class="form-group">
+                <label>噪声水平: <strong id="noise-val">2</strong> %</label>
+                <input type="range" id="noise_level" min="0" max="10" value="2" step="0.5" oninput="updateSlider('noise-val', this.value);">
+            </div>
+
+            <div class="btn-group" style="margin-top: 16px;">
+                <button class="btn btn-primary" onclick="generateSimulation()">🔬 生成模拟数据</button>
+                <button class="btn btn-outline" onclick="resetParams()">↺ 重置默认参数</button>
+                <button class="btn btn-outline" onclick="exportData()">📥 导出数据</button>
+            </div>
+        </div>
+
+        <!-- Saved Records -->
+        <div class="card">
+            <div class="card-title">📋 模拟记录历史</div>
+            <div id="record-list" class="empty-state">
+                <div class="icon">📭</div>
+                <p>暂无保存的模拟记录</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Panel: Visualization -->
+    <div>
+        <div id="alert-area"></div>
+
+        <!-- Multi-group comparison controls -->
+        <div class="card" style="padding: 12px 20px;">
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                <span style="font-size: 13px; font-weight: 600; color: #2d3748;">📈 Stribeck 曲线</span>
+                <span style="font-size: 11px; color: #a0aec0;" id="fit-info">等待生成...</span>
+                <button class="btn btn-sm btn-outline" onclick="addComparison()" style="margin-left: auto;" id="btn-compare" disabled>+ 添加到对比</button>
+                <button class="btn btn-sm btn-outline" onclick="clearComparisons()" id="btn-clear-compare" disabled>清除对比</button>
+            </div>
+            <div id="comparison-labels" style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px;"></div>
+        </div>
+
+        <div class="card">
+            <div id="stribeck-chart" class="chart-box"></div>
+        </div>
+
+        <!-- Correction Factor Summary -->
+        <div class="card" id="factors-card" style="display: none;">
+            <div class="card-title">📐 修正系数概要</div>
+            <div class="stats-grid" id="factors-grid"></div>
+        </div>
+
+        <!-- Lubrication Zones -->
+        <div class="card" id="zones-card" style="display: none;">
+            <div class="card-title">🔍 润滑状态分区</div>
+            <div id="zones-display"></div>
+        </div>
+
+        <!-- Data Table -->
+        <div class="card" id="data-card" style="display: none;">
+            <div class="card-title">📊 模拟数据预览（前50行）</div>
+            <div class="table-wrap">
+                <table id="data-table">
+                    <thead><tr><th>速度 (m/s)</th><th>时间 (s)</th><th>摩擦系数</th><th>拉力 (N)</th></tr></thead>
+                    <tbody id="data-table-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentResult = null;
+let comparisonSeries = [];
+let chartInstance = null;
+
+function updateSlider(id, val) { document.getElementById(id).textContent = val; }
+function updateVMin(val) { document.getElementById('vmin-val').textContent = (parseFloat(val) * 0.001).toFixed(3); }
+function updateVMax(val) { document.getElementById('vmax-val').textContent = (parseFloat(val) * 0.01).toFixed(2); }
+
+function updatePreview() {
+    document.getElementById('fit-info').textContent = '参数已修改，点击"生成模拟数据"更新曲线';
+}
+
+function getParams() {
+    return {
+        temperature: parseFloat(document.getElementById('temperature').value),
+        load: parseFloat(document.getElementById('load').value),
+        velocity_min: parseFloat(document.getElementById('velocity_min').value) * 0.001,
+        velocity_max: parseFloat(document.getElementById('velocity_max').value) * 0.01,
+        velocity_points: parseInt(document.getElementById('velocity_points').value),
+        porosity: parseFloat(document.getElementById('porosity').value),
+        roughness: parseFloat(document.getElementById('roughness').value),
+        sample_rate: parseFloat(document.getElementById('sample_rate').value),
+        noise_level: parseFloat(document.getElementById('noise_level').value) / 100,
+    };
+}
+
+function resetParams() {
+    document.getElementById('temperature').value = -5;
+    document.getElementById('load').value = 50;
+    document.getElementById('velocity_min').value = 1;
+    document.getElementById('velocity_max').value = 50;
+    document.getElementById('velocity_points').value = 100;
+    document.getElementById('porosity').value = 5;
+    document.getElementById('roughness').value = 1;
+    document.getElementById('sample_rate').value = 50;
+    document.getElementById('noise_level').value = 2;
+    updateSlider('temp-val', -5);
+    updateSlider('load-val', 50);
+    updateSlider('vmin-val', '0.001');
+    updateSlider('vmax-val', '0.50');
+    updateSlider('vpts-val', 100);
+    updateSlider('poro-val', 5);
+    updateSlider('rough-val', '1.0');
+    updateSlider('sr-val', 50);
+    updateSlider('noise-val', 2);
+    document.getElementById('fit-info').textContent = '参数已重置';
+}
+
+async function generateSimulation() {
+    const alertArea = document.getElementById('alert-area');
+    alertArea.innerHTML = '';
+    document.getElementById('fit-info').textContent = '正在生成...';
+
+    try {
+        const res = await API.post('/api/simulation/generate', getParams());
+        currentResult = res.data;
+        updateChart(res.data);
+        updateFactors(res.data);
+        updateZones(res.data);
+        updateDataTable(res.data);
+        document.getElementById('btn-compare').disabled = false;
+        document.getElementById('factors-card').style.display = 'block';
+        document.getElementById('zones-card').style.display = 'block';
+        document.getElementById('data-card').style.display = 'block';
+
+        const r2 = res.data.stribeck.recommended_r2;
+        const model = res.data.stribeck.recommended_model;
+        const avgMu = res.data.params_summary.avg_friction_coefficient;
+        document.getElementById('fit-info').innerHTML = `推荐模型：<strong>${model || 'N/A'}</strong> | R² = <strong>${r2 ? r2.toFixed(4) : 'N/A'}</strong> | 平均摩擦系数：<strong>${avgMu.toFixed(4)}</strong>`;
+    } catch (e) {
+        showAlert(alertArea, 'error', e.message);
+        document.getElementById('fit-info').textContent = '生成失败';
+    }
+}
+
+function updateChart(data) {
+    const container = document.getElementById('stribeck-chart');
+    if (!chartInstance) {
+        chartInstance = echarts.init(container);
+        window.addEventListener('resize', () => chartInstance.resize());
+    }
+
+    const velocity = data.friction_data.map(r => r.velocity);
+    const muNoisy = data.friction_data.map(r => r.friction_coefficient);
+    const muClean = data.friction_data.map(r => r.friction_coefficient_clean);
+
+    const series = [
+        {
+            name: '模拟散点（含噪声）',
+            type: 'scatter',
+            data: velocity.map((v, i) => [v, muNoisy[i]]),
+            symbolSize: 4,
+            itemStyle: { color: '#2b6cb0', opacity: 0.6 },
+        },
+    ];
+
+    // Add recommended fit curve
+    if (data.stribeck.recommended) {
+        const recKey = data.stribeck.recommended;
+        const recRes = data.stribeck.results[recKey];
+        if (recRes && recRes.mu_fit) {
+            series.push({
+                name: recRes.model_name + ' (推荐)',
+                type: 'line',
+                data: velocity.map((v, i) => [v, recRes.mu_fit[i]]),
+                smooth: true,
+                lineStyle: { width: 2.5, color: '#e53e3e' },
+                itemStyle: { color: '#e53e3e' },
+            });
+        }
+    }
+
+    // Add comparison series
+    for (const comp of comparisonSeries) {
+        series.push({
+            name: comp.name,
+            type: 'line',
+            data: comp.data,
+            smooth: true,
+            lineStyle: { width: 1.5, type: 'dashed', opacity: 0.6 },
+        });
+    }
+
+    // Add lubrication zone markers
+    const zones = data.lubrication_zones || [];
+    for (const zone of zones) {
+        series.push({
+            name: zone.name,
+            type: 'line',
+            markArea: {
+                silent: true,
+                data: [[
+                    { xAxis: zone.v_start, itemStyle: { color: zone.label === 'boundary' ? 'rgba(229,62,62,0.08)' : zone.label === 'mixed' ? 'rgba(56,161,105,0.08)' : 'rgba(43,108,176,0.08)' } },
+                    { xAxis: zone.v_end }
+                ]],
+            },
+            data: [],
+        });
+    }
+
+    chartInstance.setOption({
+        title: { text: 'Stribeck 曲线 — 摩擦系数 vs 滑动速度', textStyle: { fontSize: 14, color: '#2d3748' }, left: 'center', top: 8 },
+        tooltip: {
+            trigger: 'axis',
+            formatter: function(params) {
+                let s = `速度: ${params[0].data[0].toFixed(4)} m/s<br/>`;
+                params.forEach(p => {
+                    if (p.seriesName && p.data[1] !== undefined) {
+                        s += `${p.marker} ${p.seriesName}: ${p.data[1].toFixed(6)}<br/>`;
+                    }
+                });
+                return s;
+            },
+        },
+        legend: { bottom: 8, textStyle: { fontSize: 11 } },
+        grid: { left: 60, right: 40, top: 60, bottom: 50 },
+        xAxis: {
+            type: 'log',
+            name: '滑动速度 (m/s)',
+            nameLocation: 'center',
+            nameGap: 32,
+            min: 0.0008,
+            max: 0.6,
+            axisLabel: { fontSize: 11 },
+        },
+        yAxis: {
+            type: 'value',
+            name: '摩擦系数 μ',
+            axisLabel: { fontSize: 11 },
+            min: function(value) { return Math.max(0, value.min - 0.02); },
+        },
+        series: series,
+        dataZoom: [
+            { type: 'inside', xAxisIndex: 0 },
+            { type: 'slider', bottom: 30, height: 20 },
+        ],
+    }, true);
+}
+
+function updateFactors(data) {
+    const p = data.params_summary;
+    const grid = document.getElementById('factors-grid');
+    grid.innerHTML = `
+        <div class="stat-card"><div class="value">${p.temperature}°C</div><div class="label">温度</div></div>
+        <div class="stat-card"><div class="value">${p.load} N</div><div class="label">载荷</div></div>
+        <div class="stat-card"><div class="value">${p.k_temperature}</div><div class="label">温度修正 k_T</div></div>
+        <div class="stat-card"><div class="value">${p.k_load}</div><div class="label">载荷修正 k_F</div></div>
+        <div class="stat-card"><div class="value">${p.k_surface}</div><div class="label">表面修正 k_S</div></div>
+        <div class="stat-card"><div class="value">${p.avg_friction_coefficient}</div><div class="label">平均摩擦系数</div></div>
+    `;
+}
+
+function updateZones(data) {
+    const zones = data.lubrication_zones || [];
+    const display = document.getElementById('zones-display');
+    if (zones.length === 0) {
+        display.innerHTML = '<p style="color:#a0aec0;font-size:13px;">无法识别润滑分区</p>';
+        return;
+    }
+    display.innerHTML = zones.map(z => `
+        <span class="tag ${z.label === 'boundary' ? 'tag-orange' : z.label === 'mixed' ? 'tag-green' : 'tag-blue'}">
+            ${z.name}: ${z.v_start.toFixed(4)} ~ ${z.v_end.toFixed(4)} m/s
+        </span>
+    `).join(' ');
+}
+
+function updateDataTable(data) {
+    const tbody = document.getElementById('data-table-body');
+    const rows = data.friction_data.slice(0, 50);
+    tbody.innerHTML = rows.map(r => `
+        <tr>
+            <td>${r.velocity.toFixed(4)}</td>
+            <td>${r.time.toFixed(4)}</td>
+            <td>${r.friction_coefficient.toFixed(6)}</td>
+            <td>${r.tension.toFixed(4)}</td>
+        </tr>
+    `).join('');
+}
+
+function addComparison() {
+    if (!currentResult) return;
+    const params = getParams();
+    const name = `T=${params.temperature}°C F=${params.load}N P=${params.porosity}% Ra=${params.roughness}μm`;
+    const muClean = currentResult.friction_data.map(r => r.friction_coefficient_clean);
+    const velocity = currentResult.friction_data.map(r => r.velocity);
+    comparisonSeries.push({
+        name: name,
+        data: velocity.map((v, i) => [v, muClean[i]]),
+        params: params,
+    });
+
+    // Update comparison labels
+    const labels = document.getElementById('comparison-labels');
+    labels.innerHTML = comparisonSeries.map((s, i) => `
+        <span class="tag tag-blue" style="cursor:pointer;" onclick="removeComparison(${i})" title="点击移除">
+            ${s.params.temperature}°C / ${s.params.load}N ✕
+        </span>
+    `).join('');
+
+    document.getElementById('btn-clear-compare').disabled = false;
+    if (currentResult) updateChart(currentResult);
+}
+
+function removeComparison(idx) {
+    comparisonSeries.splice(idx, 1);
+    if (currentResult) {
+        const labels = document.getElementById('comparison-labels');
+        labels.innerHTML = comparisonSeries.map((s, i) => `
+            <span class="tag tag-blue" style="cursor:pointer;" onclick="removeComparison(${i})" title="点击移除">
+                ${s.params.temperature}°C / ${s.params.load}N ✕
+            </span>
+        `).join('');
+        if (comparisonSeries.length === 0) {
+            document.getElementById('btn-clear-compare').disabled = true;
+        }
+        updateChart(currentResult);
+    }
+}
+
+function clearComparisons() {
+    comparisonSeries = [];
+    document.getElementById('comparison-labels').innerHTML = '';
+    document.getElementById('btn-clear-compare').disabled = true;
+    if (currentResult) updateChart(currentResult);
+}
+
+function exportData() {
+    if (!currentResult) {
+        showAlert(document.getElementById('alert-area'), 'warning', '请先生成模拟数据');
+        return;
+    }
+    const data = currentResult.friction_data;
+    let csv = 'velocity,time,friction_coefficient,friction_coefficient_clean,tension,friction_force\n';
+    data.forEach(r => {
+        csv += `${r.velocity},${r.time},${r.friction_coefficient},${r.friction_coefficient_clean},${r.tension},${r.friction_force}\n`;
+    });
+    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'simulation_data.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+// Initialize chart on load
+document.addEventListener('DOMContentLoaded', () => {
+    chartInstance = echarts.init(document.getElementById('stribeck-chart'));
+    chartInstance.setOption({
+        title: { text: 'Stribeck 曲线 — 摩擦系数 vs 滑动速度', textStyle: { fontSize: 14, color: '#2d3748' }, left: 'center', top: 8 },
+        graphic: {
+            type: 'text', left: 'center', top: 'middle',
+            style: { text: '请调整参数后点击"生成模拟数据"', fontSize: 16, fill: '#a0aec0' },
+        },
+        xAxis: { type: 'log', name: '滑动速度 (m/s)' },
+        yAxis: { type: 'value', name: '摩擦系数 μ' },
+    });
+    window.addEventListener('resize', () => chartInstance.resize());
+});
+
+// Auto-generate on load
+setTimeout(() => generateSimulation(), 300);
+</script>
+{% endblock %}

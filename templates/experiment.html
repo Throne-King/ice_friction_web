@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+{% block title %}真实实验 - 冰/钢摩擦实验平台{% endblock %}
+{% block nav_exp %}active{% endblock %}
+{% block content %}
+
+<div class="page-header">
+    <h1>📊 真实实验数据处理</h1>
+    <p>导入双传感器 CSV 数据，自动完成单位换算、时间对齐、摩擦系数计算与统计分析</p>
+</div>
+
+<div class="two-col">
+    <!-- Left: Config + Upload -->
+    <div>
+        <div class="card">
+            <div class="card-title">⚙️ 实验参数配置</div>
+            <div class="form-group">
+                <label>滑动部件质量</label>
+                <div style="display: flex; gap: 8px;">
+                    <input type="number" id="mass_g" class="form-control" value="500" step="0.1" min="0.1" style="flex: 1;" oninput="updateLoad()">
+                    <select id="mass_unit" class="form-control" style="width: 80px;" onchange="updateLoad()">
+                        <option value="g">g (克)</option>
+                        <option value="kg">kg (千克)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group">
+                <label>重力加速度 g (m/s²)</label>
+                <input type="number" id="gravity" class="form-control" value="9.81" step="0.01" oninput="updateLoad()">
+            </div>
+            <div class="form-group">
+                <label>计算法向载荷</label>
+                <input type="text" id="calculated_load" class="form-control" value="4.905 N" readonly style="background: #f7fafc; font-weight: 600; color: #1a365d;">
+            </div>
+            <div class="form-group">
+                <label style="display: flex; align-items: center; gap: 8px; cursor: pointer;">
+                    <input type="checkbox" id="inertia_correction" onchange="updateLoad()">
+                    启用惯性力修正（需要加速度数据）
+                </label>
+                <div class="hint">F_real = F_tension - m × a_h，提升非平稳阶段数据精度</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title">📁 CSV 文件上传</div>
+            <div class="form-group">
+                <label>拉力传感器 CSV 文件 <span style="color: #e53e3e;">*</span></label>
+                <input type="file" id="tension_file" class="form-control" accept=".csv">
+                <div class="hint">必填字段: time (s), tension (N)</div>
+            </div>
+            <div class="form-group">
+                <label>加速度传感器 CSV 文件 <span style="color: #a0aec0;">(可选)</span></label>
+                <input type="file" id="accel_file" class="form-control" accept=".csv">
+                <div class="hint">必填字段: time (ms), ax, ay, az, ah (原始单位 0.001g)</div>
+            </div>
+            <button class="btn btn-success" onclick="processExperiment()" style="width: 100%; justify-content: center; padding: 10px;">
+                📊 上传并处理数据
+            </button>
+        </div>
+
+        <!-- History -->
+        <div class="card">
+            <div class="card-title">📋 实验记录历史</div>
+            <div id="history-list" class="empty-state">
+                <div class="icon">📭</div>
+                <p>暂无保存的实验记录</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Results -->
+    <div>
+        <div id="alert-area"></div>
+
+        <!-- Statistics Cards -->
+        <div id="stats-card" class="card" style="display: none;">
+            <div class="card-title">📐 数理统计摘要</div>
+            <div class="stats-grid" id="stats-grid"></div>
+        </div>
+
+        <!-- Warnings -->
+        <div id="warnings-area"></div>
+
+        <!-- Charts -->
+        <div id="charts-section" style="display: none;">
+            <div class="card">
+                <div id="velocity-time-chart" class="chart-box" style="height: 350px;"></div>
+            </div>
+            <div class="card">
+                <div id="friction-time-chart" class="chart-box" style="height: 350px;"></div>
+            </div>
+            <div class="card">
+                <div id="tension-time-chart" class="chart-box" style="height: 350px;"></div>
+            </div>
+        </div>
+
+        <!-- Data Preview -->
+        <div id="data-preview-card" class="card" style="display: none;">
+            <div class="card-title">📊 处理数据预览（前200行）</div>
+            <div class="table-wrap">
+                <table id="preview-table">
+                    <thead id="preview-header"></thead>
+                    <tbody id="preview-body"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentResult = null;
+let frictionChart = null;
+let tensionChart = null;
+let velocityChart = null;
+
+function updateLoad() {
+    const unit = document.getElementById('mass_unit').value;
+    let mass = parseFloat(document.getElementById('mass_g').value) || 0;
+    if (unit === 'kg') mass *= 1000;
+    const g = parseFloat(document.getElementById('gravity').value) || 9.81;
+    const load = (mass / 1000) * g;
+    document.getElementById('calculated_load').value = load.toFixed(4) + ' N';
+}
+
+async function processExperiment() {
+    const alertArea = document.getElementById('alert-area');
+    alertArea.innerHTML = '';
+
+    const tensionFile = document.getElementById('tension_file').files[0];
+    if (!tensionFile) {
+        showAlert(alertArea, 'error', '请选择拉力传感器 CSV 文件');
+        return;
+    }
+
+    const accelInput = document.getElementById('accel_file');
+    const accelFile = accelInput.files[0] || null;
+
+    const unit = document.getElementById('mass_unit').value;
+    let mass = parseFloat(document.getElementById('mass_g').value) || 0;
+    if (unit === 'kg') mass *= 1000;
+
+    const gravity = parseFloat(document.getElementById('gravity').value) || 9.81;
+    const inertiaCorrection = document.getElementById('inertia_correction').checked;
+
+    const formData = new FormData();
+    formData.append('mass_g', mass);
+    formData.append('gravity', gravity);
+    formData.append('inertia_correction', inertiaCorrection);
+    formData.append('tension_file', tensionFile);
+    if (accelFile) formData.append('accel_file', accelFile);
+
+    const statsCard = document.getElementById('stats-card');
+    statsCard.style.display = 'block';
+    document.getElementById('stats-grid').innerHTML = '<div class="loading" style="grid-column:1/-1"><div class="spinner"></div><p style="margin-top:8px;">处理中...</p></div>';
+
+    try {
+        const res = await API.upload('/api/experiment/upload', formData);
+        currentResult = res.data;
+        displayResults(res.data);
+    } catch (e) {
+        document.getElementById('stats-grid').innerHTML = '';
+        showAlert(alertArea, 'error', e.message);
+    }
+}
+
+function displayResults(data) {
+    // Statistics
+    const stats = data.statistics;
+    const grid = document.getElementById('stats-grid');
+    if (stats && stats.mean !== null) {
+        grid.innerHTML = `
+            <div class="stat-card"><div class="value">${stats.mean.toFixed(4)}</div><div class="label">均值 μ̄</div></div>
+            <div class="stat-card"><div class="value">${stats.median.toFixed(4)}</div><div class="label">中位数</div></div>
+            <div class="stat-card"><div class="value">${stats.std.toFixed(4)}</div><div class="label">标准差 S</div></div>
+            <div class="stat-card"><div class="value">${stats.variance.toFixed(6)}</div><div class="label">方差 S²</div></div>
+            <div class="stat-card"><div class="value">${stats.range.toFixed(4)}</div><div class="label">极差 R</div></div>
+            <div class="stat-card"><div class="value">${stats.cv !== null ? stats.cv.toFixed(2) + '%' : 'N/A'}</div><div class="label">变异系数 CV</div></div>
+            <div class="stat-card"><div class="value">${stats.min.toFixed(4)}</div><div class="label">最小值</div></div>
+            <div class="stat-card"><div class="value">${stats.max.toFixed(4)}</div><div class="label">最大值</div></div>
+            <div class="stat-card"><div class="value">${stats.valid_count}</div><div class="label">有效数据点</div></div>
+            <div class="stat-card"><div class="value">${data.load.toFixed(2)} N</div><div class="label">法向载荷</div></div>
+        `;
+    }
+    document.getElementById('stats-card').style.display = 'block';
+
+    // Warnings
+    const warningsArea = document.getElementById('warnings-area');
+    warningsArea.innerHTML = '';
+    if (data.warnings && data.warnings.length > 0) {
+        data.warnings.forEach(w => {
+            const div = document.createElement('div');
+            div.className = 'alert alert-warning';
+            div.textContent = '⚠️ ' + w;
+            warningsArea.appendChild(div);
+        });
+    }
+
+    // Charts
+    document.getElementById('charts-section').style.display = 'block';
+    const records = data.data_preview || [];
+
+    // Compute velocity from acceleration via trapezoidal integration
+    const times_s = records.map(r => r.time);           // seconds
+    const times_ms = times_s.map(t => t * 1000);        // milliseconds for display
+    const ah_vals = records.map(r => r.ah || 0);
+    const velocities = [0];
+    for (let i = 1; i < times_s.length; i++) {
+        const dt = times_s[i] - times_s[i - 1];
+        if (dt > 0 && dt < 0.5) {
+            const v_prev = velocities[velocities.length - 1];
+            const v_new = v_prev + (ah_vals[i] + ah_vals[i - 1]) / 2 * dt;
+            velocities.push(Math.max(0, v_new));
+        } else {
+            velocities.push(velocities[velocities.length - 1]);
+        }
+    }
+
+    const mu = records.map(r => r.friction_coefficient);
+    const tension = records.map(r => r.tension);
+
+    // Shared x-axis config: milliseconds
+    const xAxisMs = {
+        type: 'value', name: '时间 (ms)',
+        nameLocation: 'center', nameGap: 28,
+        min: 0,
+        axisLabel: { fontSize: 11 },
+        minInterval: 500,
+    };
+    const zoomMs = [{ type: 'inside' }, { type: 'slider', bottom: 8, height: 16 }];
+
+    // Initialize charts if needed
+    if (!velocityChart) {
+        velocityChart = echarts.init(document.getElementById('velocity-time-chart'));
+    }
+    if (!frictionChart) {
+        frictionChart = echarts.init(document.getElementById('friction-time-chart'));
+    }
+    if (!tensionChart) {
+        tensionChart = echarts.init(document.getElementById('tension-time-chart'));
+    }
+    window.addEventListener('resize', () => {
+        velocityChart?.resize();
+        frictionChart?.resize();
+        tensionChart?.resize();
+    });
+
+    // 1. Velocity-time chart
+    velocityChart.setOption({
+        title: { text: '速度 - 时间曲线 (积分自 ah)', textStyle: { fontSize: 13, color: '#2d3748' }, left: 'center' },
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? v.toFixed(4) + ' m/s' : '' },
+        grid: { left: 65, right: 30, top: 40, bottom: 40 },
+        xAxis: xAxisMs,
+        yAxis: { type: 'value', name: '速度 (m/s)' },
+        series: [{
+            name: '速度', type: 'line', data: times_ms.map((t, i) => [t, velocities[i]]),
+            smooth: true, symbol: 'none',
+            lineStyle: { color: '#9b59b6', width: 2 },
+            areaStyle: { color: 'rgba(155,89,182,0.1)' },
+        }],
+        dataZoom: zoomMs,
+    }, true);
+
+    // 2. Friction coefficient - time chart
+    frictionChart.setOption({
+        title: { text: '摩擦系数 - 时间曲线', textStyle: { fontSize: 13, color: '#2d3748' }, left: 'center' },
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? v.toFixed(6) : '' },
+        grid: { left: 65, right: 30, top: 40, bottom: 40 },
+        xAxis: xAxisMs,
+        yAxis: { type: 'value', name: '摩擦系数 μ' },
+        series: [{
+            name: '摩擦系数', type: 'line', data: times_ms.map((t, i) => [t, mu[i] != null ? mu[i] : '-']),
+            smooth: true, symbol: 'none',
+            connectNulls: true,
+            lineStyle: { color: '#2b6cb0', width: 1.5 },
+            areaStyle: { color: 'rgba(43,108,176,0.08)' },
+        }],
+        dataZoom: zoomMs,
+    }, true);
+
+    // 3. Tension - time chart
+    tensionChart.setOption({
+        title: { text: '拉力 - 时间曲线', textStyle: { fontSize: 13, color: '#2d3748' }, left: 'center' },
+        tooltip: { trigger: 'axis', valueFormatter: v => v != null ? v.toFixed(4) + ' N' : '' },
+        grid: { left: 65, right: 30, top: 40, bottom: 40 },
+        xAxis: xAxisMs,
+        yAxis: { type: 'value', name: '拉力 (N)' },
+        series: [{
+            name: '拉力', type: 'line', data: times_ms.map((t, i) => [t, tension[i]]),
+            smooth: true, symbol: 'none', lineStyle: { color: '#38a169', width: 1.5 },
+        }],
+        dataZoom: zoomMs,
+    }, true);
+
+    // Data Table
+    document.getElementById('data-preview-card').style.display = 'block';
+    const allKeys = ['time', 'tension', 'ah', 'friction_force', 'friction_coefficient'];
+    const header = document.getElementById('preview-header');
+    const body = document.getElementById('preview-body');
+    header.innerHTML = '<tr>' + allKeys.map(k => `<th>${k}</th>`).join('') + '</tr>';
+    body.innerHTML = records.map(r =>
+        '<tr>' + allKeys.map(k => `<td>${r[k] !== undefined && r[k] !== null ? (typeof r[k] === 'number' ? r[k].toFixed(6) : r[k]) : ''}</td>`).join('') + '</tr>'
+    ).join('');
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    updateLoad();
+    // Initialize empty placeholder charts
+    const emptyOption = (title, yName) => ({
+        title: { text: title, textStyle: { fontSize: 13 }, left: 'center' },
+        graphic: { type: 'text', left: 'center', top: 'middle', style: { text: '请上传CSV文件并处理', fontSize: 14, fill: '#a0aec0' } },
+        xAxis: { type: 'value', name: '时间 (ms)' },
+        yAxis: { type: 'value', name: yName },
+    });
+    velocityChart = echarts.init(document.getElementById('velocity-time-chart'));
+    velocityChart.setOption(emptyOption('速度 - 时间曲线 (积分自 ah)', '速度 (m/s)'));
+    frictionChart = echarts.init(document.getElementById('friction-time-chart'));
+    frictionChart.setOption(emptyOption('摩擦系数 - 时间曲线', '摩擦系数 μ'));
+    tensionChart = echarts.init(document.getElementById('tension-time-chart'));
+    tensionChart.setOption(emptyOption('拉力 - 时间曲线', '拉力 (N)'));
+    window.addEventListener('resize', () => {
+        velocityChart?.resize(); frictionChart?.resize(); tensionChart?.resize();
+    });
+});
+</script>
+{% endblock %}

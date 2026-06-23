@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}冰/钢摩擦实验平台{% endblock %}</title>
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #f0f4f8; color: #1a202c; min-height: 100vh; }
+        .navbar { background: linear-gradient(135deg, #1a365d 0%, #2b6cb0 100%); color: white; padding: 0 24px; display: flex; align-items: center; height: 56px; box-shadow: 0 2px 8px rgba(0,0,0,0.15); position: sticky; top: 0; z-index: 100; }
+        .navbar .logo { font-size: 18px; font-weight: 700; letter-spacing: 1px; }
+        .navbar .logo .icon { margin-right: 8px; }
+        .navbar nav { display: flex; gap: 4px; margin-left: 32px; height: 100%; }
+        .navbar nav a { color: rgba(255,255,255,0.8); text-decoration: none; padding: 0 16px; height: 100%; display: flex; align-items: center; font-size: 14px; border-bottom: 3px solid transparent; transition: all 0.2s; }
+        .navbar nav a:hover, .navbar nav a.active { color: white; border-bottom-color: #63b3ed; background: rgba(255,255,255,0.08); }
+        .navbar .user-area { margin-left: auto; display: flex; align-items: center; gap: 12px; font-size: 13px; }
+        .navbar .user-area button { background: rgba(255,255,255,0.15); color: white; border: 1px solid rgba(255,255,255,0.3); padding: 6px 14px; border-radius: 4px; cursor: pointer; font-size: 13px; }
+        .navbar .user-area button:hover { background: rgba(255,255,255,0.25); }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .page-header { margin-bottom: 20px; }
+        .page-header h1 { font-size: 22px; color: #1a365d; }
+        .page-header p { color: #718096; font-size: 13px; margin-top: 4px; }
+        .card { background: white; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); padding: 20px; margin-bottom: 16px; }
+        .card-title { font-size: 15px; font-weight: 600; color: #2d3748; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid #e2e8f0; }
+        .btn { display: inline-flex; align-items: center; gap: 6px; padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 500; transition: all 0.2s; }
+        .btn-primary { background: #2b6cb0; color: white; }
+        .btn-primary:hover { background: #1a4a7a; }
+        .btn-success { background: #38a169; color: white; }
+        .btn-success:hover { background: #2f855a; }
+        .btn-danger { background: #e53e3e; color: white; }
+        .btn-danger:hover { background: #c53030; }
+        .btn-outline { background: white; color: #4a5568; border: 1px solid #cbd5e0; }
+        .btn-outline:hover { background: #f7fafc; }
+        .btn-sm { padding: 4px 10px; font-size: 12px; }
+        .btn-group { display: flex; gap: 8px; flex-wrap: wrap; }
+        .form-group { margin-bottom: 14px; }
+        .form-group label { display: block; font-size: 13px; color: #4a5568; margin-bottom: 4px; font-weight: 500; }
+        .form-group .hint { font-size: 11px; color: #a0aec0; margin-top: 2px; }
+        .form-control { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e0; border-radius: 4px; font-size: 13px; transition: border-color 0.2s; }
+        .form-control:focus { outline: none; border-color: #2b6cb0; box-shadow: 0 0 0 3px rgba(43,108,176,0.1); }
+        input[type="range"] { width: 100%; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        table th { background: #f7fafc; padding: 8px 10px; text-align: left; border-bottom: 2px solid #e2e8f0; color: #4a5568; font-weight: 600; position: sticky; top: 0; }
+        table td { padding: 6px 10px; border-bottom: 1px solid #f0f0f0; }
+        table tr:hover td { background: #f7fafc; }
+        .table-wrap { max-height: 400px; overflow-y: auto; border-radius: 4px; border: 1px solid #e2e8f0; }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+        .stat-card { background: #f7fafc; border-radius: 6px; padding: 12px; text-align: center; border: 1px solid #e2e8f0; }
+        .stat-card .value { font-size: 20px; font-weight: 700; color: #1a365d; }
+        .stat-card .label { font-size: 11px; color: #718096; margin-top: 2px; }
+        .alert { padding: 10px 14px; border-radius: 6px; font-size: 13px; margin-bottom: 12px; }
+        .alert-warning { background: #fffbeb; border: 1px solid #fbd38d; color: #975a16; }
+        .alert-error { background: #fff5f5; border: 1px solid #feb2b2; color: #9b2c2c; }
+        .alert-success { background: #f0fff4; border: 1px solid #9ae6b4; color: #276749; }
+        .loading { text-align: center; padding: 40px; color: #a0aec0; }
+        .spinner { display: inline-block; width: 24px; height: 24px; border: 3px solid #e2e8f0; border-top-color: #2b6cb0; border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .two-col { display: grid; grid-template-columns: 380px 1fr; gap: 16px; }
+        @media (max-width: 1024px) { .two-col { grid-template-columns: 1fr; } }
+        .chart-box { width: 100%; height: 450px; }
+        .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 500; }
+        .tag-blue { background: #bee3f8; color: #2a4365; }
+        .tag-green { background: #c6f6d5; color: #276749; }
+        .tag-orange { background: #feebc8; color: #9c4221; }
+        .empty-state { text-align: center; padding: 60px 20px; color: #a0aec0; }
+        .empty-state .icon { font-size: 48px; margin-bottom: 12px; }
+    </style>
+    {% block head %}{% endblock %}
+</head>
+<body>
+    <div class="navbar">
+        <div class="logo"><span class="icon">❄️</span>冰/钢摩擦实验平台</div>
+        <nav>
+            <a href="/simulation" class="{% block nav_sim %}{% endblock %}">🔬 虚拟模拟</a>
+            <a href="/experiment" class="{% block nav_exp %}{% endblock %}">📊 真实实验</a>
+            <a href="/ai-assistant" class="{% block nav_ai %}{% endblock %}">🤖 AI助手</a>
+            <a href="/sensor-tool" class="{% block nav_tool %}{% endblock %}">🔗 传感器工具</a>
+        </nav>
+        <div class="user-area">
+            <span id="username-display">演示用户</span>
+            <button onclick="logout()">退出</button>
+        </div>
+    </div>
+    <div class="container">
+        {% block content %}{% endblock %}
+    </div>
+
+    <script>
+        // Common utilities
+        const API = {
+            async get(url) {
+                const res = await fetch(url, { headers: authHeaders() });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail?.msg || e.msg || '请求失败'); }
+                return res.json();
+            },
+            async post(url, data) {
+                const res = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', ...authHeaders() },
+                    body: JSON.stringify(data),
+                });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail?.msg || e.msg || '请求失败'); }
+                return res.json();
+            },
+            async delete(url) {
+                const res = await fetch(url, { method: 'DELETE', headers: authHeaders() });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail?.msg || e.msg || '请求失败'); }
+                return res.json();
+            },
+            async upload(url, formData) {
+                const res = await fetch(url, { method: 'POST', headers: authHeaders(), body: formData });
+                if (res.status === 401) { window.location.href = '/login'; return; }
+                if (!res.ok) { const e = await res.json(); throw new Error(e.detail?.msg || e.msg || '请求失败'); }
+                return res.json();
+            }
+        };
+
+        function authHeaders() {
+            const token = localStorage.getItem('token');
+            return token ? { 'Authorization': `Bearer ${token}` } : {};
+        }
+
+        function logout() {
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = '/login';
+        }
+
+        function showAlert(container, type, msg) {
+            const div = document.createElement('div');
+            div.className = `alert alert-${type}`;
+            div.textContent = msg;
+            container.prepend(div);
+            setTimeout(() => div.remove(), 5000);
+        }
+
+        function showLoading(el) {
+            el.innerHTML = '<div class="loading"><div class="spinner"></div><p style="margin-top:12px;">处理中...</p></div>';
+        }
+
+        // Highlight active nav
+        const path = window.location.pathname;
+        document.querySelectorAll('nav a').forEach(a => {
+            if (path.startsWith(a.getAttribute('href'))) a.classList.add('active');
+        });
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

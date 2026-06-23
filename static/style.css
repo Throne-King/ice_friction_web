@@ -1,0 +1,56 @@
+/* Ice Friction Platform — Custom Styles */
+/* Additional page-specific styles beyond those in base.html */
+
+/* Scrollbar styling */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #f1f1f1; border-radius: 3px; }
+::-webkit-scrollbar-thumb { background: #c1c1c1; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #a1a1a1; }
+
+/* Range slider styling */
+input[type="range"] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 6px;
+    background: #e2e8f0;
+    border-radius: 3px;
+    outline: none;
+}
+input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    background: #2b6cb0;
+    border-radius: 50%;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+}
+input[type="range"]::-webkit-slider-thumb:hover {
+    background: #1a4a7a;
+    transform: scale(1.1);
+}
+
+/* Checkbox styling */
+input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    accent-color: #2b6cb0;
+}
+
+/* Chat message area */
+#chat-messages::-webkit-scrollbar { width: 4px; }
+#chat-messages::-webkit-scrollbar-track { background: transparent; }
+#chat-messages::-webkit-scrollbar-thumb { background: #d1d1d1; border-radius: 2px; }
+
+/* Table hover fix */
+.table-wrap table { position: relative; }
+
+/* Card hover shadow for links */
+.card a[href]:hover { text-decoration: underline; }
+
+/* Print styles */
+@media print {
+    .navbar { display: none; }
+    .card { box-shadow: none; border: 1px solid #ddd; }
+}

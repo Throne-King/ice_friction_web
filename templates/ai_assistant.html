@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}AI助手 - 冰/钢摩擦实验平台{% endblock %}
+{% block nav_ai %}active{% endblock %}
+{% block content %}
+
+<div class="page-header">
+    <h1>🤖 AI 实验助手</h1>
+    <p>冰摩擦学专业智能问答助手，结合实验数据给出针对性分析与建议</p>
+</div>
+
+<div class="two-col">
+    <!-- Left: Presets + Session List -->
+    <div>
+        <!-- Preset Questions -->
+        <div class="card">
+            <div class="card-title">⚡ 快捷提问</div>
+
+            <div style="font-size: 13px; font-weight: 600; color: #4a5568; margin-bottom: 8px;">📖 通用原理类</div>
+            <div class="btn-group" style="margin-bottom: 12px;">
+                <button class="btn btn-sm btn-outline" onclick="askPreset('Stribeck曲线的三个区域分别是什么？')">Stribeck曲线三区</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('冰摩擦的基本原理是什么？')">冰摩擦原理</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('UHMWPE材料的摩擦特性有哪些？')">UHMWPE特性</button>
+            </div>
+
+            <div style="font-size: 13px; font-weight: 600; color: #4a5568; margin-bottom: 8px;">🔬 模拟场景专属</div>
+            <div class="btn-group" style="margin-bottom: 12px;">
+                <button class="btn btn-sm btn-outline" onclick="askPreset('温度如何影响冰的摩擦系数？')">温度影响</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('冰面气孔为什么会增大摩擦？')">气孔影响</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('载荷越大摩擦系数越小吗？')">载荷影响</button>
+            </div>
+
+            <div style="font-size: 13px; font-weight: 600; color: #4a5568; margin-bottom: 8px;">🧪 真实实验场景专属</div>
+            <div class="btn-group">
+                <button class="btn btn-sm btn-outline" onclick="askPreset('我的实验数据波动大可能是什么原因？')">数据波动原因</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('冰摩擦系数的合理范围是多少？')">合理范围</button>
+                <button class="btn btn-sm btn-outline" onclick="askPreset('如何提高实验数据的准确性？')">提高准确性</button>
+            </div>
+        </div>
+
+        <!-- Session History -->
+        <div class="card">
+            <div class="card-title">💬 对话历史</div>
+            <button class="btn btn-sm btn-outline" onclick="newSession()" style="margin-bottom: 8px;">+ 新建对话</button>
+            <div id="session-list" class="empty-state" style="padding: 20px;">
+                <p style="font-size: 13px;">暂无对话记录</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right: Chat Area -->
+    <div>
+        <div class="card" style="display: flex; flex-direction: column; height: calc(100vh - 140px); min-height: 500px;">
+            <div class="card-title" style="display: flex; justify-content: space-between; align-items: center;">
+                <span>💬 对话 <span id="session-indicator" style="font-size: 11px; color: #a0aec0; font-weight: normal;"></span></span>
+                <button class="btn btn-sm btn-outline" onclick="clearChat()">🗑 清空对话</button>
+            </div>
+
+            <div id="chat-messages" style="flex: 1; overflow-y: auto; padding: 8px 0;">
+                <div class="empty-state" id="chat-empty">
+                    <div class="icon">🤖</div>
+                    <p>我是您的冰摩擦实验AI助手</p>
+                    <p style="font-size: 11px; color: #cbd5e0;">点击快捷提问或输入问题开始对话</p>
+                </div>
+            </div>
+
+            <div style="border-top: 1px solid #e2e8f0; padding-top: 12px; display: flex; gap: 8px;">
+                <input type="text" id="chat-input" class="form-control" placeholder="输入您的问题..." style="flex: 1;" onkeydown="if(event.key==='Enter') sendMessage()">
+                <button class="btn btn-primary" onclick="sendMessage()">发送</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+let currentSessionId = null;
+let messages = [];
+
+function newSession() {
+    currentSessionId = null;
+    messages = [];
+    document.getElementById('chat-messages').innerHTML = `
+        <div class="empty-state" id="chat-empty">
+            <div class="icon">🤖</div>
+            <p>我是您的冰摩擦实验AI助手</p>
+            <p style="font-size: 11px; color: #cbd5e0;">点击快捷提问或输入问题开始对话</p>
+        </div>`;
+    document.getElementById('session-indicator').textContent = '';
+}
+
+function askPreset(question) {
+    document.getElementById('chat-input').value = question;
+    sendMessage();
+}
+
+async function sendMessage() {
+    const input = document.getElementById('chat-input');
+    const question = input.value.trim();
+    if (!question) return;
+
+    // Clear empty state
+    const emptyEl = document.getElementById('chat-empty');
+    if (emptyEl) emptyEl.remove();
+
+    // Add user message
+    addMessage('user', question);
+    input.value = '';
+    input.focus();
+
+    // Add loading placeholder
+    const loadingId = addMessage('assistant', '<span class="spinner" style="width:16px;height:16px;border-width:2px;"></span> 思考中...', true);
+
+    try {
+        const res = await API.post('/api/ai/chat', {
+            session_id: currentSessionId,
+            message: question,
+        });
+        const data = res.data;
+        currentSessionId = data.session_id;
+        document.getElementById('session-indicator').textContent = `会话: ${data.session_id.substring(0, 8)}...`;
+
+        // Replace loading with actual response
+        const loadingMsg = document.getElementById(loadingId);
+        if (loadingMsg) {
+            loadingMsg.querySelector('.msg-content').innerHTML = formatMessage(data.reply);
+        }
+
+        // Refresh session list
+        loadSessions();
+    } catch (e) {
+        const loadingMsg = document.getElementById(loadingId);
+        if (loadingMsg) {
+            loadingMsg.querySelector('.msg-content').textContent = '抱歉，AI服务暂不可用。请稍后重试。';
+        }
+    }
+}
+
+function addMessage(role, content, isTemp = false) {
+    const container = document.getElementById('chat-messages');
+    const id = 'msg-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5);
+    const isUser = role === 'user';
+    const div = document.createElement('div');
+    div.id = id;
+    div.style.cssText = `display: flex; gap: 10px; padding: 10px 14px; margin-bottom: 4px; ${isUser ? 'background: #f7fafc;' : ''}`;
+    div.innerHTML = `
+        <div style="width: 32px; height: 32px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 16px; flex-shrink: 0; ${isUser ? 'background: #bee3f8;' : 'background: #c6f6d5;'}">${isUser ? '👤' : '🤖'}</div>
+        <div style="flex: 1; min-width: 0;">
+            <div style="font-size: 12px; color: #718096; margin-bottom: 2px;">${isUser ? '您' : 'AI助手'}</div>
+            <div class="msg-content" style="font-size: 13px; line-height: 1.6; word-break: break-word;">${isUser ? content : formatMessage(content)}</div>
+        </div>`;
+    container.appendChild(div);
+    container.scrollTop = container.scrollHeight;
+    return id;
+}
+
+function formatMessage(text) {
+    // Simple markdown-like formatting
+    return text
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n\n/g, '</p><p style="margin: 8px 0;">')
+        .replace(/\n- /g, '\n• ')
+        .replace(/\n/g, '<br>');
+}
+
+function clearChat() {
+    newSession();
+}
+
+async function loadSessions() {
+    try {
+        const res = await API.get('/api/ai/sessions');
+        const sessions = res.data || [];
+        const list = document.getElementById('session-list');
+        if (sessions.length === 0) {
+            list.innerHTML = '<div class="empty-state" style="padding: 20px;"><p style="font-size: 13px;">暂无对话记录</p></div>';
+            return;
+        }
+        list.innerHTML = sessions.map(s => `
+            <div style="padding: 8px 10px; cursor: pointer; border-radius: 4px; font-size: 12px; border-bottom: 1px solid #f0f0f0;"
+                 onclick="loadSession('${s.session_id}')"
+                 onmouseover="this.style.background='#f7fafc'" onmouseout="this.style.background=''">
+                <div style="font-weight: 500; color: #2d3748;">${s.title}</div>
+                <div style="color: #a0aec0; margin-top: 2px;">${s.msg_count} 条消息</div>
+            </div>
+        `).join('');
+    } catch (e) {
+        // Silently fail
+    }
+}
+
+async function loadSession(sessionId) {
+    try {
+        const res = await API.get(`/api/ai/history/${sessionId}`);
+        currentSessionId = sessionId;
+        document.getElementById('session-indicator').textContent = `会话: ${sessionId.substring(0, 8)}...`;
+
+        const container = document.getElementById('chat-messages');
+        container.innerHTML = '';
+        const msgs = res.data.messages || [];
+        msgs.forEach(m => addMessage(m.role, m.content));
+    } catch (e) {
+        // Silently fail
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    loadSessions();
+});
+</script>
+{% endblock %}

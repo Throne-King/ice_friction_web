@@ -1,0 +1,90 @@
+{% extends "base.html" %}
+{% block title %}登录 - 冰/钢摩擦实验平台{% endblock %}
+{% block content %}
+<div style="max-width: 420px; margin: 80px auto;">
+    <div class="card" style="padding: 32px;">
+        <div style="text-align: center; margin-bottom: 24px;">
+            <div style="font-size: 48px;">❄️</div>
+            <h2 style="margin-top: 8px; color: #1a365d;">冰/钢摩擦实验平台</h2>
+            <p style="color: #718096; font-size: 13px;">{% if mode == 'register' %}创建新账号{% else %}登录您的账号{% endif %}</p>
+        </div>
+
+        <div id="alert-area"></div>
+
+        <div class="form-group">
+            <label>用户名</label>
+            <input type="text" id="username" class="form-control" placeholder="请输入用户名" autocomplete="username">
+        </div>
+        <div class="form-group">
+            <label>密码</label>
+            <input type="password" id="password" class="form-control" placeholder="请输入密码（至少6位）" autocomplete="current-password">
+        </div>
+
+        {% if mode == 'register' %}
+        <button class="btn btn-primary" style="width: 100%; justify-content: center; padding: 10px;" onclick="handleRegister()">注 册</button>
+        <p style="text-align: center; margin-top: 14px; font-size: 13px; color: #718096;">
+            已有账号？<a href="/login" style="color: #2b6cb0;">去登录</a>
+        </p>
+        {% else %}
+        <button class="btn btn-primary" style="width: 100%; justify-content: center; padding: 10px;" onclick="handleLogin()">登 录</button>
+        <p style="text-align: center; margin-top: 14px; font-size: 13px; color: #718096;">
+            还没有账号？<a href="/register" style="color: #2b6cb0;">去注册</a>
+        </p>
+        {% endif %}
+
+        <p style="text-align: center; margin-top: 20px; font-size: 12px; color: #a0aec0;">
+            演示环境可直接使用：admin / admin123
+        </p>
+    </div>
+</div>
+
+<script>
+async function handleLogin() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) {
+        showAlert(document.getElementById('alert-area'), 'error', '请输入用户名和密码');
+        return;
+    }
+    try {
+        const res = await API.post('/api/auth/login', { username, password });
+        localStorage.setItem('token', res.data.access_token);
+        localStorage.setItem('username', res.data.username);
+        window.location.href = '/simulation';
+    } catch (e) {
+        showAlert(document.getElementById('alert-area'), 'error', e.message);
+    }
+}
+
+async function handleRegister() {
+    const username = document.getElementById('username').value.trim();
+    const password = document.getElementById('password').value;
+    if (!username || !password) {
+        showAlert(document.getElementById('alert-area'), 'error', '请输入用户名和密码');
+        return;
+    }
+    if (password.length < 6) {
+        showAlert(document.getElementById('alert-area'), 'error', '密码长度不能少于6位');
+        return;
+    }
+    try {
+        const res = await API.post('/api/auth/register', { username, password });
+        showAlert(document.getElementById('alert-area'), 'success', '注册成功！请登录');
+        setTimeout(() => { window.location.href = '/login'; }, 1000);
+    } catch (e) {
+        showAlert(document.getElementById('alert-area'), 'error', e.message);
+    }
+}
+
+// Enter key to submit
+document.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+        {% if mode == 'register' %}
+        handleRegister();
+        {% else %}
+        handleLogin();
+        {% endif %}
+    }
+});
+</script>
+{% endblock %}

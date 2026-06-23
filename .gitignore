@@ -1,0 +1,37 @@
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Virtual environment
+venv/
+.venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+
+# Database files
+*.db
+
+# API keys & secrets
+apikey.txt
+*.env
+.env.*
+
+# Claude
+.claude/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Temp files
+~$*
+*.tmp
+
+# Distribution
+dist/
+build/
+*.egg-info/

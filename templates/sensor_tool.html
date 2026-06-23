@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}传感器工具 - 冰/钢摩擦实验平台{% endblock %}
+{% block nav_tool %}active{% endblock %}
+{% block content %}
+
+<div class="page-header">
+    <h1>🔗 传感器工具跳转</h1>
+    <p>跳转至物创星官方平台，完成传感器编程、在线数据采集与虚拟仿真实验</p>
+</div>
+
+<div style="max-width: 800px; margin: 0 auto;">
+    <!-- Main Card -->
+    <div class="card" style="text-align: center; padding: 48px 32px;">
+        <div style="font-size: 64px; margin-bottom: 16px;">🛰️</div>
+        <h2 style="color: #1a365d; margin-bottom: 8px;">物创星实验室</h2>
+        <p style="color: #718096; font-size: 14px; margin-bottom: 24px;">
+            官方在线传感器编程与数据采集平台<br>
+            支持传感器编程、虚拟仿真、在线数据采集等功能
+        </p>
+        <a href="{{ sensor_tool_url }}" target="_blank" rel="noopener noreferrer"
+           style="display: inline-flex; align-items: center; gap: 8px; padding: 12px 32px; background: #2b6cb0; color: white; text-decoration: none; border-radius: 8px; font-size: 15px; font-weight: 600; transition: all 0.2s;"
+           onmouseover="this.style.background='#1a4a7a'; this.style.transform='translateY(-1px)'; this.style.boxShadow='0 4px 12px rgba(43,108,176,0.4)';"
+           onmouseout="this.style.background='#2b6cb0'; this.style.transform=''; this.style.boxShadow='';">
+            🔗 跳转至物创星官网
+            <span style="font-size: 12px; opacity: 0.8;">(新标签页打开)</span>
+        </a>
+        <p style="font-size: 12px; color: #a0aec0; margin-top: 12px;">
+            目标地址：{{ sensor_tool_url }}
+        </p>
+    </div>
+
+    <!-- Workflow Guide -->
+    <div class="card" style="margin-top: 20px;">
+        <div class="card-title">📋 操作流程指南</div>
+        <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; text-align: center;">
+            <div>
+                <div style="font-size: 32px; margin-bottom: 8px;">1️⃣</div>
+                <div style="font-weight: 600; font-size: 14px; color: #2d3748; margin-bottom: 4px;">跳转官方平台</div>
+                <div style="font-size: 12px; color: #718096;">点击上方按钮访问物创星实验室官网</div>
+            </div>
+            <div>
+                <div style="font-size: 32px; margin-bottom: 8px;">2️⃣</div>
+                <div style="font-weight: 600; font-size: 14px; color: #2d3748; margin-bottom: 4px;">数据采集</div>
+                <div style="font-size: 12px; color: #718096;">使用官方工具进行传感器编程与在线数据采集</div>
+            </div>
+            <div>
+                <div style="font-size: 32px; margin-bottom: 8px;">3️⃣</div>
+                <div style="font-weight: 600; font-size: 14px; color: #2d3748; margin-bottom: 4px;">导出CSV</div>
+                <div style="font-size: 12px; color: #718096;">从官方平台导出拉力与加速度传感器CSV数据文件</div>
+            </div>
+            <div>
+                <div style="font-size: 32px; margin-bottom: 8px;">4️⃣</div>
+                <div style="font-weight: 600; font-size: 14px; color: #2d3748; margin-bottom: 4px;">回传分析</div>
+                <div style="font-size: 12px; color: #718096;">返回本平台「真实实验」板块上传CSV进行数据处理</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Supported Features -->
+    <div class="card" style="margin-top: 20px;">
+        <div class="card-title">🛠️ 物创星平台支持功能</div>
+        <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;">
+            <div style="padding: 16px; background: #f7fafc; border-radius: 6px; border: 1px solid #e2e8f0;">
+                <div style="font-size: 20px; margin-bottom: 6px;">💻</div>
+                <div style="font-weight: 600; font-size: 13px; color: #2d3748;">在线编程</div>
+                <div style="font-size: 11px; color: #718096;">传感器在线编程与配置</div>
+            </div>
+            <div style="padding: 16px; background: #f7fafc; border-radius: 6px; border: 1px solid #e2e8f0;">
+                <div style="font-size: 20px; margin-bottom: 6px;">📡</div>
+                <div style="font-weight: 600; font-size: 13px; color: #2d3748;">传感器采集</div>
+                <div style="font-size: 11px; color: #718096;">实时传感器数据采集</div>
+            </div>
+            <div style="padding: 16px; background: #f7fafc; border-radius: 6px; border: 1px solid #e2e8f0;">
+                <div style="font-size: 20px; margin-bottom: 6px;">🔬</div>
+                <div style="font-weight: 600; font-size: 13px; color: #2d3748;">虚拟仿真</div>
+                <div style="font-size: 11px; color: #718096;">在线虚拟仿真实验</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
